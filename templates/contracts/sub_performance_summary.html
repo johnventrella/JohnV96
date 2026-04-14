@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Subcontractor Performance Summary{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Subcontractor Performance Summary</h1>
+    <div class="subtitle">Cross-contract view of all subcontractor flags</div>
+</div>
+
+<div class="panel">
+    <div class="panel-body">
+        {% if summary %}
+        <table class="data-table sub-summary-table">
+            <thead>
+                <tr>
+                    <th>Subcontractor</th>
+                    <th>Total Flags</th>
+                    <th>Unresolved</th>
+                    <th>Contracts</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in summary %}
+                <tr>
+                    <td>{{ row.sub_name }}</td>
+                    <td class="dispute-count">{{ row.total }}</td>
+                    <td>{% if row.unresolved %}<span class="badge badge--red">{{ row.unresolved }}</span>{% else %}<span class="badge badge--green">0</span>{% endif %}</td>
+                    <td>{{ row.contracts_count }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted">No subcontractor performance entries recorded.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="btn-row" style="margin-top:1rem;">
+    <a href="{% url 'dashboard:operations_dashboard' %}" class="btn btn--secondary">Back to Dashboard</a>
+</div>
+{% endblock %}
