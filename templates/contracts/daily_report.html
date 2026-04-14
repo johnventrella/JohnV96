@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Daily Report — {{ contract.name }} — {{ report_date }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Daily Production Report</h1>
+    <div class="subtitle">{{ contract.name }} ({{ contract.contract_number }}) &mdash; {{ report_date }}</div>
+</div>
+
+<div class="form-row no-print" style="margin-bottom:1rem;">
+    <div class="form-group">
+        <label>Report Date</label>
+        <input type="date" id="date-picker" value="{{ report_date|date:'Y-m-d' }}" onchange="changeDate()">
+    </div>
+</div>
+
+<!-- Weather & Notes -->
+<div class="panel">
+    <div class="panel-header">Weather &amp; Notes</div>
+    <div class="panel-body">
+        <form method="post" action="{% url 'contracts:save_daily_log' contract.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="date" value="{{ report_date|date:'Y-m-d' }}">
+            <div class="form-row">
+                <div class="form-group" style="flex:1;">
+                    <label>Weather</label>
+                    <input type="text" name="weather" value="{{ daily_log.weather }}" placeholder="e.g. Sunny, 22C">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Notes</label>
+                <textarea name="notes">{{ daily_log.notes }}</textarea>
+            </div>
+            <div class="btn-row">
+                <button type="submit" class="btn btn--primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Work Performed -->
+<div class="panel" style="margin-top:1rem;">
+    <div class="panel-header">Work Performed</div>
+    <div class="panel-body">
+        {% if work_groups %}
+        {% for desc, group in work_groups.items %}
+        <div class="report-section">
+            <h3>{{ desc }} ({{ group.unit }})</h3>
+            <table class="data-table">
+                <thead><tr><th>Work Order</th><th>Qty</th><th>Notes</th></tr></thead>
+                <tbody>
+                {% for wod in group.items %}
+                <tr>
+                    <td>WO-{{ wod.work_order.wo_number }}</td>
+                    <td>{{ wod.qty }}</td>
+                    <td>{{ wod.notes }}</td>
+                </tr>
+                {% endfor %}
+                <tr style="font-weight:700;"><td>Total</td><td>{{ group.total_qty }}</td><td></td></tr>
+                </tbody>
+            </table>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="text-muted">No work recorded for this date.</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Crew on Site -->
+<div class="panel" style="margin-top:1rem;">
+    <div class="panel-header">Crew on Site</div>
+    <div class="panel-body">
+        {% if crew_timesheets %}
+        <table class="data-table">
+            <thead><tr><th>Crew Member</th><th>Role</th><th>Hours</th><th>Notes</th></tr></thead>
+            <tbody>
+            {% for ts in crew_timesheets %}
+            <tr>
+                <td>{{ ts.crew_member.name }}</td>
+                <td>{{ ts.crew_member.role }}</td>
+                <td>{{ ts.hours }}</td>
+                <td>{{ ts.notes }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted">No timesheets for this date.</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Active Locates -->
+<div class="panel" style="margin-top:1rem;">
+    <div class="panel-header">Active Locates</div>
+    <div class="panel-body">
+        {% if locates %}
+        <table class="data-table">
+            <thead><tr><th>Ticket #</th><th>Requested</th><th>Expires</th></tr></thead>
+            <tbody>
+            {% for loc in locates %}
+            <tr>
+                <td>{{ loc.ticket_number }}</td>
+                <td>{{ loc.request_date }}</td>
+                <td>{{ loc.expiry_date }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted">No active locates for this date.</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Precon Docs -->
+<div class="panel" style="margin-top:1rem;">
+    <div class="panel-header">Precon Docs Created</div>
+    <div class="panel-body">
+        {% if precon_docs %}
+        <ul>
+        {% for doc in precon_docs %}
+        <li>{{ doc.title }} ({{ doc.doc_type }})</li>
+        {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted">No precon docs created on this date.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="btn-row no-print" style="margin-top:1rem;">
+    <a href="{% url 'contracts:daily_report_pdf' contract.pk %}?date={{ report_date|date:'Y-m-d' }}" class="btn btn--primary">Export PDF</a>
+    <button class="btn btn--secondary" onclick="copyText()">Copy to Clipboard</button>
+    <a href="{% url 'contracts:contract_dashboard' contract.pk %}" class="btn btn--secondary">Back to Dashboard</a>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function changeDate() {
+    let d = document.getElementById('date-picker').value;
+    window.location.href = '/contracts/{{ contract.pk }}/daily-report/?date=' + d;
+}
+
+function copyText() {
+    fetch('/contracts/{{ contract.pk }}/daily-report/text/?date={{ report_date|date:"Y-m-d" }}')
+        .then(r => r.text())
+        .then(text => {
+            navigator.clipboard.writeText(text).then(() => {
+                alert('Copied to clipboard!');
+            }).catch(() => {
+                // Fallback
+                let ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                alert('Copied to clipboard!');
+            });
+        });
+}
+</script>
+{% endblock %}
