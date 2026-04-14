@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Dashboard — {{ contract.name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ contract.name }}</h1>
+    <div class="subtitle">{{ contract.contract_number }} &mdash; {{ contract.client }} &mdash;
+        {{ contract.start_date }} to {{ contract.end_date|default:"TBD" }}</div>
+</div>
+
+<!-- Phase 5: Forecast panel -->
+<div class="panel-grid">
+    <div class="panel" id="panel-forecast">
+        <div class="panel-header">Contract Completion Forecast</div>
+        <div class="panel-body" id="forecast-body">
+            <div class="skeleton skeleton--wide"></div>
+            <div class="skeleton skeleton--medium"></div>
+        </div>
+    </div>
+    <div class="panel" id="panel-labour-burn">
+        <div class="panel-header">Labour Cost Burn Rate</div>
+        <div class="panel-body" id="labour-burn-body">
+            <div class="skeleton skeleton--wide"></div>
+            <div class="skeleton skeleton--medium"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Phase 1: Main panels -->
+<div class="panel-grid panel-grid--full">
+    <div class="panel" id="panel-qty">
+        <div class="panel-header">Quantity Progress</div>
+        <div class="panel-body" id="qty-body">
+            <div class="skeleton skeleton--wide"></div>
+            <div class="skeleton skeleton--bar"></div>
+            <div class="skeleton skeleton--wide"></div>
+            <div class="skeleton skeleton--bar"></div>
+        </div>
+    </div>
+</div>
+
+<div class="panel-grid">
+    <div class="panel" id="panel-financial">
+        <div class="panel-header">Financial Summary</div>
+        <div class="panel-body" id="financial-body">
+            <div class="skeleton skeleton--wide"></div>
+            <div class="skeleton skeleton--medium"></div>
+            <div class="skeleton skeleton--short"></div>
+        </div>
+    </div>
+    <div class="panel" id="panel-wo-status">
+        <div class="panel-header">Work Order Status</div>
+        <div class="panel-body" id="wo-status-body">
+            <div class="skeleton skeleton--wide"></div>
+            <div class="skeleton skeleton--medium"></div>
+        </div>
+    </div>
+</div>
+
+<div class="panel-grid">
+    <div class="panel" id="panel-locate">
+        <div class="panel-header">Locate Status</div>
+        <div class="panel-body" id="locate-body">
+            <div class="skeleton skeleton--wide"></div>
+            <div class="skeleton skeleton--medium"></div>
+        </div>
+    </div>
+    <div class="panel" id="panel-crew">
+        <div class="panel-header">Crew Utilization (This Week)</div>
+        <div class="panel-body" id="crew-body">
+            <div class="skeleton skeleton--bar"></div>
+            <div class="skeleton skeleton--bar"></div>
+            <div class="skeleton skeleton--bar"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Phase 5: Warranty Risk -->
+<div class="panel-grid panel-grid--full">
+    <div class="panel" id="panel-warranty">
+        <div class="panel-header">
+            Warranty Risk Scores
+            <a href="{% url 'contracts:warranty_risk_pdf' contract.pk %}" class="btn btn--sm btn--secondary no-print">Export PDF</a>
+        </div>
+        <div class="panel-body" id="warranty-body">
+            <div class="skeleton skeleton--wide"></div>
+            <div class="skeleton skeleton--bar"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Phase 5: Subcontractor Performance -->
+<div class="panel-grid panel-grid--full">
+    <div class="panel" id="panel-sub-perf">
+        <div class="panel-header">
+            Subcontractor Performance Log
+            <button class="btn btn--sm btn--primary" onclick="toggleSubForm()">+ Add Entry</button>
+        </div>
+        <div class="panel-body">
+            <div id="sub-form-container" class="hidden" style="margin-bottom:1rem;">
+                <form method="post" action="{% url 'contracts:sub_performance_create' contract.pk %}">
+                    {% csrf_token %}
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Sub Name</label>
+                            <input type="text" name="sub_name" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Date</label>
+                            <input type="date" name="date" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Flag Type</label>
+                            <select name="flag_type">
+                                <option value="price_dispute">Price Dispute</option>
+                                <option value="unauthorized_qty">Unauthorized Qty</option>
+                                <option value="change_order">Change Order</option>
+                                <option value="delay">Delay</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group" style="flex:1;">
+                            <label>Notes</label>
+                            <input type="text" name="notes" style="width:100%;">
+                        </div>
+                        <div class="form-group">
+                            <label><input type="checkbox" name="resolved"> Resolved</label>
+                        </div>
+                        <div class="form-group">
+                            <button type="submit" class="btn btn--primary">Save</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div id="sub-perf-body">
+                <div class="skeleton skeleton--wide"></div>
+                <div class="skeleton skeleton--bar"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="btn-row no-print" style="margin-top:1rem;">
+    <a href="{% url 'contracts:daily_report' contract.pk %}" class="btn btn--secondary">Daily Production Report</a>
+    <a href="{% url 'dashboard:operations_dashboard' %}" class="btn btn--secondary">Back to Dashboard</a>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CID = {{ contract.pk }};
+const BASE = '/contracts/' + CID + '/dashboard/api';
+
+function fmt$(n) {
+    return '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function loadPanel(url, bodyId, renderer) {
+    fetch(url)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById(bodyId).innerHTML = renderer(data);
+        })
+        .catch(err => {
+            document.getElementById(bodyId).innerHTML = '<p class="text-danger">Failed to load</p>';
+        });
+}
+
+// --- Quantity Progress ---
+function renderQty(data) {
+    if (!data.rows.length) return '<p class="text-muted">No contract items</p>';
+    let html = '<table class="data-table" id="qty-table"><thead><tr>';
+    html += '<th data-col="item_number">Item</th><th data-col="description">Description</th>';
+    html += '<th data-col="unit">Unit</th><th data-col="budgeted_qty">Budgeted</th>';
+    html += '<th data-col="invoiced_qty">Completed</th><th data-col="pct_complete">Progress</th>';
+    html += '<th data-col="remaining_qty">Remaining</th><th>Status</th>';
+    html += '</tr></thead><tbody>';
+    data.rows.forEach(r => {
+        let barClass = r.pct_complete > 100 ? 'progress-bar__fill--danger' :
+                       r.pct_complete > 80  ? 'progress-bar__fill--warn' :
+                       'progress-bar__fill--ok';
+        let pctClamped = Math.min(r.pct_complete, 100);
+        html += '<tr>';
+        html += '<td>' + r.item_number + '</td>';
+        html += '<td>' + r.description + '</td>';
+        html += '<td>' + r.unit + '</td>';
+        html += '<td class="text-right">' + r.budgeted_qty + '</td>';
+        html += '<td class="text-right">' + r.invoiced_qty + '</td>';
+        html += '<td><div class="progress-bar"><div class="progress-bar__fill ' + barClass + '" style="width:' + pctClamped + '%"></div></div><span style="font-size:0.75rem;">' + r.pct_complete + '%</span></td>';
+        html += '<td class="text-right">' + r.remaining_qty + '</td>';
+        html += '<td>' + (r.overrun ? '<span class="overrun-alert">OVERRUN</span>' : '') + '</td>';
+        html += '</tr>';
+    });
+    html += '</tbody></table>';
+    return html;
+}
+
+// --- Financial Summary ---
+function renderFinancial(data) {
+    return '<div class="kpi-grid">' +
+        kpi(fmt$(data.total_value), 'Contract Value') +
+        kpi(fmt$(data.total_invoiced), 'Total Invoiced') +
+        kpi(fmt$(data.estimated_cost), 'Est. Cost to Date') +
+        kpi(fmt$(data.gross_margin), 'Gross Margin') +
+        kpi(fmt$(data.holdback_outstanding), 'Holdback Outstanding') +
+    '</div>';
+}
+function kpi(value, label) {
+    return '<div class="kpi-card"><div class="kpi-card__value">' + value + '</div><div class="kpi-card__label">' + label + '</div></div>';
+}
+
+// --- WO Status ---
+let currentWOFilter = '';
+function renderWOStatus(data) {
+    let html = '<div class="status-strip">';
+    const labels = {open: 'Open', in_progress: 'In Progress', complete: 'Complete', on_hold: 'On Hold'};
+    Object.keys(data.counts).forEach(s => {
+        html += '<div class="status-chip status-chip--' + s + '" onclick="filterWO(\'' + s + '\')" data-status="' + s + '">';
+        html += '<strong>' + data.counts[s] + '</strong> ' + labels[s];
+        html += '</div>';
+    });
+    html += '</div><div class="wo-list-panel" id="wo-list-panel"></div>';
+    return html;
+}
+function filterWO(status) {
+    if (currentWOFilter === status) {
+        currentWOFilter = '';
+        document.getElementById('wo-list-panel').innerHTML = '';
+        document.querySelectorAll('.status-chip').forEach(c => c.classList.remove('active'));
+        return;
+    }
+    currentWOFilter = status;
+    document.querySelectorAll('.status-chip').forEach(c => {
+        c.classList.toggle('active', c.dataset.status === status);
+    });
+    fetch(BASE + '/wo-list/?status=' + status)
+        .then(r => r.json())
+        .then(data => {
+            let html = '<table class="data-table"><thead><tr><th>WO#</th><th>Description</th><th>Status</th><th>Location</th><th>Scheduled</th></tr></thead><tbody>';
+            data.work_orders.forEach(wo => {
+                html += '<tr><td>' + wo.wo_number + '</td><td>' + wo.description + '</td><td>' + wo.status + '</td><td>' + wo.location + '</td><td>' + wo.scheduled_date + '</td></tr>';
+            });
+            html += '</tbody></table>';
+            document.getElementById('wo-list-panel').innerHTML = html;
+        });
+}
+
+// --- Locate Status ---
+function renderLocate(data) {
+    let html = '<div class="locate-grid">';
+    html += '<div class="locate-stat locate-stat--active"><div class="locate-stat__count">' + data.active + '</div><div class="locate-stat__label">Active</div></div>';
+    html += '<div class="locate-stat locate-stat--expiring"><div class="locate-stat__count">' + data.expiring_soon + '</div><div class="locate-stat__label">Expiring &le;5 days</div></div>';
+    html += '<div class="locate-stat locate-stat--expired"><div class="locate-stat__count">' + data.expired + '</div><div class="locate-stat__label">Expired</div></div>';
+    html += '</div>';
+    if (data.expired_with_open_wo) {
+        html += '<div class="badge badge--red" style="margin-top:0.5rem;">Expired locates with open WOs!</div>';
+    }
+    return html;
+}
+
+// --- Crew Utilization ---
+function renderCrew(data) {
+    if (!data.rows.length) return '<p class="text-muted">No timesheets this week</p>';
+    let html = '<div class="crew-bars">';
+    data.rows.forEach(r => {
+        let pct = data.max_hours > 0 ? (r.hours / data.max_hours * 100) : 0;
+        html += '<div class="crew-bar-row">';
+        html += '<div class="crew-bar-row__name">' + r.name + '</div>';
+        html += '<div class="crew-bar"><div class="crew-bar__fill" style="width:' + pct + '%"></div></div>';
+        html += '<div class="crew-bar-row__hours">' + r.hours + 'h</div>';
+        html += '</div>';
+    });
+    html += '</div>';
+    return html;
+}
+
+// --- Forecast ---
+function renderForecast(data) {
+    if (!data.forecast_date) return '<p class="text-muted">Insufficient data for forecast</p>';
+    let html = '<div class="forecast-box">';
+    html += '<div>Forecasted completion: <span class="forecast-box__date">' + data.forecast_date + '</span></div>';
+    if (data.variance_days !== null) {
+        let cls = data.variance_days >= 0 ? 'forecast-box__variance--early' : 'forecast-box__variance--late';
+        let txt = data.variance_days >= 0 ? data.variance_days + ' days early' : Math.abs(data.variance_days) + ' days late';
+        html += '<div class="forecast-box__variance ' + cls + '">' + txt + '</div>';
+    }
+    html += '<div style="font-size:0.8rem;margin-top:0.5rem;" class="text-muted">' + data.pct_complete + '% complete | Daily rate: ' + fmt$(data.daily_rate_value) + '/day</div>';
+    html += '</div>';
+    return html;
+}
+
+// --- Labour Burn ---
+function renderLabourBurn(data) {
+    let html = '<div class="burn-rate-grid">';
+    html += kpi(data.total_hours.toFixed(1) + 'h', 'Total Hours');
+    html += kpi(fmt$(data.total_cost_to_date), 'Labour Cost to Date');
+    if (data.projected_total_at_completion !== null) {
+        html += kpi(fmt$(data.projected_total_at_completion), 'Projected Total');
+    }
+    if (data.estimated_labour_cost !== null) {
+        html += kpi(fmt$(data.estimated_labour_cost), 'Estimated Labour');
+    }
+    html += '</div>';
+    return html;
+}
+
+// --- Warranty Risk ---
+function renderWarranty(data) {
+    if (!data.rows.length) return '<p class="text-muted">No completed concrete WOs to score</p>';
+    let html = '<table class="data-table"><thead><tr><th>Work Order</th><th>Score</th><th>Flags</th></tr></thead><tbody>';
+    data.rows.forEach(r => {
+        let cls = r.score >= 60 ? 'risk-score--high' : r.score >= 30 ? 'risk-score--medium' : 'risk-score--low';
+        let flagsHtml = Object.values(r.flags).map(f => '<div style="font-size:0.78rem;">' + f + '</div>').join('');
+        html += '<tr><td>WO-' + r.work_order + '</td><td class="risk-score ' + cls + '">' + r.score + '</td><td>' + flagsHtml + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    return html;
+}
+
+// --- Sub Performance ---
+function renderSubPerf(data) {
+    if (!data.rows.length) return '<p class="text-muted">No subcontractor performance entries</p>';
+    let html = '<table class="data-table"><thead><tr><th>Sub</th><th>Date</th><th>Flag</th><th>Notes</th><th>Resolved</th><th>Actions</th></tr></thead><tbody>';
+    data.rows.forEach(r => {
+        html += '<tr>';
+        html += '<td>' + r.sub_name + '</td>';
+        html += '<td>' + r.date + '</td>';
+        html += '<td>' + r.flag_display + '</td>';
+        html += '<td>' + r.notes + '</td>';
+        html += '<td>' + (r.resolved ? '<span class="badge badge--green">Yes</span>' : '<span class="badge badge--red">No</span>') + '</td>';
+        html += '<td><form method="post" action="/contracts/sub-performance/' + r.id + '/delete/" style="display:inline;">';
+        html += '<input type="hidden" name="csrfmiddlewaretoken" value="' + getCsrf() + '">';
+        html += '<button class="btn btn--sm btn--danger" type="submit">Delete</button></form></td>';
+        html += '</tr>';
+    });
+    html += '</tbody></table>';
+    return html;
+}
+
+function toggleSubForm() {
+    document.getElementById('sub-form-container').classList.toggle('hidden');
+}
+
+function getCsrf() {
+    let c = document.cookie.match(/csrftoken=([^;]+)/);
+    return c ? c[1] : '';
+}
+
+// --- Table sorting ---
+document.addEventListener('click', function(e) {
+    if (e.target.tagName === 'TH' && e.target.dataset.col) {
+        let th = e.target;
+        let table = th.closest('table');
+        let tbody = table.querySelector('tbody');
+        let rows = Array.from(tbody.querySelectorAll('tr'));
+        let colIdx = Array.from(th.parentNode.children).indexOf(th);
+        let asc = !th.classList.contains('sort-asc');
+
+        th.parentNode.querySelectorAll('th').forEach(t => { t.classList.remove('sort-asc', 'sort-desc'); });
+        th.classList.add(asc ? 'sort-asc' : 'sort-desc');
+
+        rows.sort((a, b) => {
+            let va = a.children[colIdx].textContent.trim();
+            let vb = b.children[colIdx].textContent.trim();
+            let na = parseFloat(va), nb = parseFloat(vb);
+            if (!isNaN(na) && !isNaN(nb)) return asc ? na - nb : nb - na;
+            return asc ? va.localeCompare(vb) : vb.localeCompare(va);
+        });
+        rows.forEach(r => tbody.appendChild(r));
+    }
+});
+
+// --- Load all panels ---
+loadPanel(BASE + '/quantity-progress/', 'qty-body', renderQty);
+loadPanel(BASE + '/financial-summary/', 'financial-body', renderFinancial);
+loadPanel(BASE + '/wo-status/', 'wo-status-body', renderWOStatus);
+loadPanel(BASE + '/locate-status/', 'locate-body', renderLocate);
+loadPanel(BASE + '/crew-utilization/', 'crew-body', renderCrew);
+loadPanel(BASE + '/forecast/', 'forecast-body', renderForecast);
+loadPanel(BASE + '/labour-burn/', 'labour-burn-body', renderLabourBurn);
+loadPanel(BASE + '/warranty-risk/', 'warranty-body', renderWarranty);
+loadPanel(BASE + '/sub-performance/', 'sub-perf-body', renderSubPerf);
+</script>
+{% endblock %}
