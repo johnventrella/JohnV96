@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Operations Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Operations Dashboard</h1>
+    <div class="subtitle">All active contracts at a glance</div>
+</div>
+
+<!-- Phase 4: Alert banner -->
+<div class="alert-banner" id="alert-banner">
+    <div class="alert-banner__title">Active Alerts</div>
+    <ul class="alert-list" id="alert-list"></ul>
+</div>
+
+<div class="sort-bar no-print">
+    <label>Sort by:</label>
+    <select id="sort-select" onchange="sortCards()">
+        <option value="pct_complete">% Complete</option>
+        <option value="rag">RAG Status</option>
+        <option value="total_value">Contract Value</option>
+        <option value="client">Client</option>
+    </select>
+</div>
+
+<div class="contract-cards" id="contract-cards">
+    <div class="panel" style="grid-column:1/-1;"><div class="panel-body">
+        <div class="skeleton skeleton--wide"></div>
+        <div class="skeleton skeleton--bar"></div>
+        <div class="skeleton skeleton--wide"></div>
+        <div class="skeleton skeleton--bar"></div>
+    </div></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let contractsData = [];
+const ragOrder = {red: 0, yellow: 1, green: 2};
+
+function fmt$(n) {
+    return '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+// Restore sort preference
+let savedSort = localStorage.getItem('dashboard_sort') || 'pct_complete';
+document.getElementById('sort-select').value = savedSort;
+
+function renderCards(contracts) {
+    let container = document.getElementById('contract-cards');
+    if (!contracts.length) {
+        container.innerHTML = '<p class="text-muted">No active contracts</p>';
+        return;
+    }
+    let html = '';
+    contracts.forEach(c => {
+        let ragClass = 'contract-card--' + c.rag;
+        let pctClamped = Math.min(c.pct_complete, 100);
+        let barClass = c.pct_complete > 100 ? 'progress-bar__fill--danger' :
+                       c.pct_complete > 80  ? 'progress-bar__fill--warn' :
+                       'progress-bar__fill--ok';
+        html += '<div class="contract-card ' + ragClass + '" data-id="' + c.id + '">';
+        html += '<div class="card-header"><div><div class="card-title">' + c.name + '</div>';
+        html += '<div class="card-client">' + c.client + '</div></div>';
+        html += '<div class="rag-dot rag-dot--' + c.rag + '" title="' + c.rag.toUpperCase() + '"></div></div>';
+        html += '<div class="card-dates">' + c.start_date + ' &mdash; ' + (c.end_date || 'TBD') + '</div>';
+        html += '<div class="card-progress">';
+        html += '<div class="card-progress-text"><span>' + c.pct_complete + '% complete</span><span>' + fmt$(c.total_value) + '</span></div>';
+        html += '<div class="progress-bar"><div class="progress-bar__fill ' + barClass + '" style="width:' + pctClamped + '%"></div></div>';
+        html += '</div>';
+        if (c.uninvoiced_alert) {
+            html += '<div class="card-alerts"><span class="badge badge--yellow">Uninvoiced: ' + fmt$(c.uninvoiced) + '</span></div>';
+        }
+        html += '<div class="card-links">';
+        html += '<a href="/contracts/' + c.id + '/dashboard/">Dashboard</a>';
+        html += '<a href="/contracts/' + c.id + '/daily-report/">Daily Report</a>';
+        html += '</div>';
+        html += '</div>';
+    });
+    container.innerHTML = html;
+}
+
+function sortCards() {
+    let field = document.getElementById('sort-select').value;
+    localStorage.setItem('dashboard_sort', field);
+    let sorted = [...contractsData];
+    if (field === 'rag') {
+        sorted.sort((a, b) => ragOrder[a.rag] - ragOrder[b.rag]);
+    } else if (field === 'client') {
+        sorted.sort((a, b) => a.client.localeCompare(b.client));
+    } else {
+        sorted.sort((a, b) => b[field] - a[field]);
+    }
+    renderCards(sorted);
+}
+
+// Load contracts
+fetch('/dashboard/api/contracts/')
+    .then(r => r.json())
+    .then(data => {
+        contractsData = data.contracts;
+        sortCards();
+    })
+    .catch(() => {
+        document.getElementById('contract-cards').innerHTML = '<p class="text-danger">Failed to load contracts</p>';
+    });
+
+// Load alerts
+fetch('/dashboard/api/alerts/')
+    .then(r => r.json())
+    .then(data => {
+        if (data.alerts.length > 0) {
+            let banner = document.getElementById('alert-banner');
+            banner.classList.add('has-alerts');
+            let list = document.getElementById('alert-list');
+            data.alerts.forEach(a => {
+                let li = document.createElement('li');
+                li.textContent = '[' + a.contract + '] ' + a.message;
+                list.appendChild(li);
+            });
+        }
+    });
+</script>
+{% endblock %}
